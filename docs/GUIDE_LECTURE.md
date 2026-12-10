@@ -5,22 +5,97 @@ Il est complété au fur et à mesure des issues : chaque issue y ajoute ce qu'e
 
 ## Par où commencer
 
-Pour l'instant, le projet contient :
+Ordre de lecture conseillé :
 
-1. `anonymize.py` : le script qui anonymise un historique (à lire en premier, il est autonome).
-2. `tests/test_anonymize.py` : ses tests, qui montrent des exemples concrets d'entrée et de sortie.
-3. `tests/fixtures/README.md` : la liste des mains de test et ce que chacune doit donner.
+1. `expresso_spots/models.py` : les classes `Player`, `Action` et `Hand`. C'est le
+   « vocabulaire » de tout le projet ; le reste du code manipule ces objets.
+2. `expresso_spots/parser.py` : comment le texte d'un fichier Winamax devient une liste de `Hand`.
+3. `tests/test_parser.py` : des exemples concrets de ce que le parseur produit pour chaque main de test.
+4. `tests/fixtures/README.md` : la liste des mains de test et ce que chacune doit donner.
+5. `anonymize.py` et `tests/test_anonymize.py` : l'outil qui prépare les mains de test (autonome).
 
 ## Le rôle de chaque fichier
 
 | Fichier | Rôle |
 |---|---|
-| `anonymize.py` | Outil de développement. Remplace les pseudos d'un historique par `Joueur1`, `Joueur2`, … pour pouvoir copier des mains dans les tests sans publier de vrais pseudos. |
-| `expresso_spots/__init__.py` | Marque le dossier `expresso_spots/` comme un « paquet » Python, c'est-à-dire un dossier dont on peut importer les fichiers (`from expresso_spots import parser`). Il ne contient rien d'autre pour l'instant. |
+| `expresso_spots/models.py` | Définit les classes `Player` (un joueur dans une main), `Action` (fold, check, call, bet, raise) et `Hand` (une main complète). Elles ne font que ranger des données, avec quelques méthodes de recherche (`get_player_by_position`, `stack_in_bb`, `preflop_actions`). |
+| `expresso_spots/parser.py` | Lit un fichier d'historique, le découpe en mains et transforme chaque main en objet `Hand`. Une main illisible est ignorée (pas de plantage) et notée avec la raison. |
+| `expresso_spots/__init__.py` | Marque le dossier `expresso_spots/` comme un « paquet » Python, c'est-à-dire un dossier dont on peut importer les fichiers (`from expresso_spots import parser`). |
+| `anonymize.py` | Outil de développement. Remplace les pseudos d'un historique par `Joueur1`, `Joueur2`, … pour pouvoir copier des mains dans les tests sans publier de vrais pseudos. Réutilise `read_history_file` du parseur. |
+| `tests/test_parser.py` | Tests du parseur : une série de tests par fixture, plus des mains construites à la main pour les cas d'erreur. |
 | `tests/test_anonymize.py` | Tests de `anonymize.py`, sur des mains inventées, plus un garde-fou qui vérifie que toutes les fixtures sont anonymisées. |
 | `tests/fixtures/` | Mains réelles anonymisées, une par fichier, une par cas à tester. |
 | `pytest.ini` | Réglages de pytest : où sont les tests, et depuis quel dossier importer le code. |
 | `requirements.txt` | Liste des bibliothèques à installer avec `pip`. |
+
+## Le trajet d'une main (jusqu'ici)
+
+Exemple : la main de `tests/fixtures/open_btn_call_sb_showdown.txt`.
+
+1. **`parse_file(chemin)`** lit le fichier avec `read_history_file` (UTF-8, ou latin-1 en secours),
+   puis appelle `parse_text(texte)`.
+2. **`parse_text`** découpe le texte en mains avec `split_into_hand_texts` (une main commence à
+   chaque ligne `Winamax Poker`), puis appelle `parse_hand` pour chacune. Il renvoie un dictionnaire :
+   `{"hands": [liste de Hand], "ignored_hands": [{"hand_id": ..., "reason": ...}]}`.
+3. **`parse_hand`** crée un objet `Hand`, lit l'identifiant et les blindes dans la première ligne
+   (`read_hand_id`, `read_blind_levels`), puis lit les lignes une par une. La variable `section`
+   indique où on en est ; elle change à chaque ligne `*** ... ***` (`read_section_marker`).
+4. Selon la section, la ligne part dans la bonne fonction :
+
+   | Section | Fonction | Exemple de ligne | Ce qui est rempli |
+   |---|---|---|---|
+   | en-tête | `parse_header_line` | `Seat 1: Joueur1 (450)` | un `Player` (siège 1, tapis 450) ajouté à `hand.players` |
+   | blindes | `parse_blinds_line` | `Joueur1 posts small blind 10` | `position = "SB"` pour Joueur1 |
+   | préflop… river | `parse_action_line` | `Joueur3 raises 20 to 40` | une `Action` ajoutée à `hand.actions` |
+   | showdown | `parse_showdown_line` | `Joueur1 shows [9s 7h] (...)` | `cards = "9s 7h"` pour Joueur1 |
+   | résumé | `parse_summary_line` | `Seat 1: Joueur1 (small blind) showed [9s 7h] ...` | les cartes, si elles manquaient |
+
+5. En arrivant sur `*** PRE-FLOP ***`, **`assign_positions`** donne la position `BTN` au joueur
+   assis sur le siège du bouton (`Seat #3 is the button`). Les positions SB et BB ont déjà été
+   données en lisant les blindes.
+
+Résultat pour cette main :
+
+```
+Hand 5172839163690483713-4-1792251452, blindes 10/20
+  Joueur1 : siège 1, SB,  tapis 450 (22,5 BB), cartes montrées "9s 7h"
+  Joueur2 : siège 2, BB,  tapis 460
+  Joueur3 : siège 3, BTN, tapis 590 (29,5 BB), cartes montrées "Qs Th"
+  Actions préflop : BTN RAISE 40, SB CALL 40, BB FOLD 0
+```
+
+## Comment le parseur reconnaît chaque ligne
+
+Le parseur n'utilise **aucune expression régulière** : chaque format est reconnu avec des méthodes
+de chaîne (`startswith`, `split`, `index`). Les repères utilisés sont des constantes en haut de `parser.py`.
+
+| Ce qu'on cherche | Comment | Exemple |
+|---|---|---|
+| Identifiant de la main | texte après `HandId: #`, jusqu'à l'espace suivant | `HandId: #5172839163690483713-4-1792251452 - ...` |
+| Blindes | texte entre `Holdem no limit (` et `)`, coupé sur `/` | `Holdem no limit (10/20)` → 10 et 20 |
+| Siège du bouton | texte après `Seat #`, jusqu'à l'espace suivant | `... Seat #3 is the button` → 3 |
+| Joueur et tapis | pseudo entre `: ` et le **dernier** ` (` ; tapis entre ce ` (` et la `)` finale | `Seat 3: Le Grand (Max) (590)` → `Le Grand (Max)`, 590 |
+| Joueur qui agit | la ligne commence par un pseudo connu suivi d'un espace (pseudos essayés du plus long au plus court) | `Joueur3 raises 20 to 40` |
+| Tapis | la ligne finit par ` and is all-in` | `Joueur3 raises 485 to 505 and is all-in` |
+| Type d'action | premier mot après le pseudo : `folds`, `checks`, `calls`, `bets`, `raises` | `raises 20 to 40` → mots `raises`, `20`, `to`, `40` |
+| Cartes | texte entre `[` et `]` | `shows [9s 7h] (Two pairs ...)` → `9s 7h` |
+
+**Le montant d'une action** est le total misé par le joueur sur le tour d'enchères, après l'action :
+
+- `raises 20 to 40` : le total est écrit après `to` → 40 ;
+- `calls 30` : Winamax écrit ce que le joueur **ajoute**. La SB avait déjà posté 10, donc le total
+  est 10 + 30 = 40. Le dictionnaire `street_bets` retient ce que chaque joueur a déjà misé ;
+- `folds` et `checks` : 0.
+
+**Pourquoi deux attributs de cartes ?** `cards` contient les cartes **montrées** (showdown ou
+résumé) ; `dealt_cards` contient les cartes reçues par l'auteur de l'historique (`Dealt to`).
+Pour la matrice, seules les cartes montrées comptent : si tu es SB et que tu ne montres pas
+ta main, elle ne doit pas y apparaître.
+
+**Quand une main est-elle ignorée ?** Dès qu'une ligne n'est pas reconnue, la fonction qui la lit
+« lève » une erreur (`raise ValueError("message")`). Cela interrompt la lecture de la main ;
+`parse_text` « attrape » cette erreur (`try / except ValueError`), range la main dans
+`ignored_hands` avec le message, et passe à la main suivante.
 
 ## Comment fonctionne `anonymize.py`
 
@@ -48,7 +123,7 @@ Le script n'utilise **aucune expression régulière** : les méthodes de chaîne
 ## Le format réel des historiques Winamax
 
 Libellés observés dans un vrai fichier Expresso (5 650 mains, octobre 2026). Ils servent
-de référence pour le parseur (issue suivante).
+de référence pour le parseur, qui lit toutes les mains de ce fichier sans en ignorer aucune.
 
 ### Fichier
 
@@ -123,6 +198,9 @@ Seat 3: Joueur3 (button) showed [Qs Th] and lost with One pair : 8
   les joueurs qui ont foldé n'y apparaissent pas.
 - Sans showdown : `Seat 1: Joueur1 (big blind) won 80`.
 - Aucune ligne `mucks` ni `doesn't show` n'a été observée.
+- Un gagnant peut montrer ses cartes **sans showdown**, après que tout le monde a foldé.
+  La ligne `Joueur1 shows [Kd Ks] (One pair : Kings)` apparaît alors dans la section du tour
+  en cours (préflop, flop…), et non dans `*** SHOW DOWN ***`.
 
 ## Glossaire
 
@@ -135,5 +213,11 @@ Seat 3: Joueur3 (button) showed [Qs Th] and lost with One pair : 8
 | 3-bet | Relance d'une relance. |
 | Showdown | Fin de la main où les joueurs restants montrent leurs cartes. |
 | Fixture | Fichier de données fixe utilisé par les tests. |
+| Classe | Un « modèle » d'objet : `Player` décrit ce qu'est un joueur ; `Player("Joueur1", 1, 450)` crée un joueur précis (un objet). |
+| `__init__` | La fonction appelée à la création d'un objet ; elle remplit ses attributs (`self.name = name`). Comme `__construct` en PHP. |
+| `self` | L'objet sur lequel on travaille, comme `$this` en PHP. |
+| `__repr__` | Le texte affiché quand on fait `print(objet)` ; utile pour déboguer. Comme `__toString` en PHP. |
+| `None` | « Pas de valeur », comme `null` en PHP. |
+| `raise` / `try` / `except` | Lever une erreur / essayer un bloc / attraper l'erreur. Comme `throw` / `try` / `catch` en PHP. |
 | Dictionnaire (`dict`) | Tableau associatif, comme un `array` PHP avec des clés : `{"Max": "Joueur1"}`. |
 | Liste (`list`) | Tableau indexé, comme un `array` PHP sans clés : `["a", "b"]`. |

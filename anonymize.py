@@ -10,6 +10,10 @@ Usage :
 
 import sys
 
+# La lecture du fichier (avec la gestion de l'encodage) est la même que pour le parseur :
+# on réutilise sa fonction plutôt que de la recopier.
+from expresso_spots.parser import read_history_file
+
 
 # Chaque main d'un historique Winamax commence par une ligne qui débute ainsi.
 HAND_START = "Winamax Poker"
@@ -28,22 +32,6 @@ LINES_WITHOUT_NAME_AT_START = [
 
 # Préfixe des lignes qui annoncent les cartes du joueur, ex. "Dealt to Joueur1 [Ah Kd]".
 DEALT_TO_PREFIX = "Dealt to "
-
-
-def read_history_file(file_path: str) -> str:
-    """
-    Lit un fichier d'historique et renvoie son contenu en texte.
-
-    On essaie d'abord l'encodage "utf-8-sig" (UTF-8, qui ignore le BOM
-    éventuel en début de fichier). Si le fichier n'est pas en UTF-8,
-    on réessaie en "latin-1", qui accepte n'importe quel octet.
-    """
-    try:
-        with open(file_path, "r", encoding="utf-8-sig") as history_file:
-            return history_file.read()
-    except UnicodeDecodeError:
-        with open(file_path, "r", encoding="latin-1") as history_file:
-            return history_file.read()
 
 
 def split_into_hands(lines: list) -> list:
