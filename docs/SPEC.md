@@ -48,6 +48,8 @@ Pour l'instant, **seul le call est affiché**, mais le code compte aussi FOLD et
 
 Parmi les mains éligibles où la SB a **CALL**, on garde celles où les cartes de la SB sont **visibles au showdown** (ligne `shows` dans la section showdown, ou cartes montrées dans le résumé).
 
+Les cartes montrées **volontairement** sans showdown (la SB gagne parce que tout le monde a foldé, puis montre quand même) **sont comptées** aussi. Autrement dit : toute main où `Player.cards` de la SB est connu entre dans la matrice, que `went_to_showdown` soit vrai ou non.
+
 Chaque main est convertie en l'une des 169 catégories :
 
 - paires : `AA`, `KK`, … `22`
@@ -181,26 +183,32 @@ Classes simples (pas de dataclass, voir `.claude/CLAUDE.md`) :
 - `seat` (int)
 - `stack` (float) : tapis au début de la main, en jetons
 - `position` (str) : `"BTN"`, `"SB"` ou `"BB"` (ou `None` si non déterminée)
-- `cards` (str ou None) : cartes connues, ex. `"Qs Qc"`
+- `cards` (str ou None) : cartes **montrées** (showdown, résumé, ou montrées volontairement après que tout le monde a foldé), ex. `"Qs Qc"`
+- `dealt_cards` (str ou None) : cartes reçues par l'auteur de l'historique (ligne `Dealt to`). Gardées à part pour que des cartes non montrées n'entrent pas dans la matrice du showdown.
 
 **Action**
 - `player_name` (str)
 - `position` (str)
 - `street` (str) : `"PREFLOP"`, `"FLOP"`, `"TURN"`, `"RIVER"`
 - `kind` (str) : `"FOLD"`, `"CHECK"`, `"CALL"`, `"BET"`, `"RAISE"`
-- `amount` (float) : montant **total** après l'action (le « to » des raises)
+- `amount` (float) : montant **total** misé par le joueur sur ce tour d'enchères après l'action (le « to » des raises ; pour un call, la blinde déjà postée + le montant ajouté ; 0 pour un fold ou un check)
 - `is_all_in` (bool)
 
 **Hand**
 - `hand_id` (str)
 - `small_blind` (float), `big_blind` (float)
+- `button_seat` (int) : siège du bouton (`Seat #X is the button`)
 - `players` (liste de Player)
 - `actions` (liste d'Action), dans l'ordre du fichier
-- `went_to_showdown` (bool)
+- `went_to_showdown` (bool) : la main contient une section `*** SHOW DOWN ***`
 - `raw_text` (str) : texte brut de la main, pour le débogage
-- méthodes utiles : `get_player_by_position(position)`, `stack_in_bb(position)`, `preflop_actions()`
+- méthodes utiles : `get_player_by_position(position)`, `get_player_by_name(name)`, `stack_in_bb(position)`, `preflop_actions()`
 
 Les blindes et antes **ne sont pas** stockées comme des actions volontaires.
+
+Positions : à 2 joueurs, le bouton paye la petite blinde, il a donc la position `"SB"` et personne n'a `"BTN"`. À 4 joueurs ou plus, les joueurs autres que BTN, SB et BB ont la position `None`.
+
+Le parseur (`parse_file`, `parse_text`) renvoie un dictionnaire `{"hands": [...], "ignored_hands": [{"hand_id": ..., "reason": ...}]}`.
 
 ### 5.2 Séquence préflop (`sequence.py`)
 
