@@ -11,8 +11,9 @@ Ordre de lecture conseillé :
    « vocabulaire » de tout le projet ; le reste du code manipule ces objets.
 2. `expresso_spots/parser.py` : comment le texte d'un fichier Winamax devient une liste de `Hand`.
 3. `tests/test_parser.py` : des exemples concrets de ce que le parseur produit pour chaque main de test.
-4. `tests/fixtures/README.md` : la liste des mains de test et ce que chacune doit donner.
-5. `anonymize.py` et `tests/test_anonymize.py` : l'outil qui prépare les mains de test (autonome).
+4. `expresso_spots/sequence.py` et `tests/test_sequence.py` : le résumé d'une main en une ligne (`"BTN:R SB:C BB:F"`).
+5. `tests/fixtures/README.md` : la liste des mains de test et ce que chacune doit donner.
+6. `anonymize.py` et `tests/test_anonymize.py` : l'outil qui prépare les mains de test (autonome).
 
 ## Le rôle de chaque fichier
 
@@ -20,8 +21,10 @@ Ordre de lecture conseillé :
 |---|---|
 | `expresso_spots/models.py` | Définit les classes `Player` (un joueur dans une main), `Action` (fold, check, call, bet, raise) et `Hand` (une main complète). Elles ne font que ranger des données, avec quelques méthodes de recherche (`get_player_by_position`, `stack_in_bb`, `preflop_actions`). |
 | `expresso_spots/parser.py` | Lit un fichier d'historique, le découpe en mains et transforme chaque main en objet `Hand`. Une main illisible est ignorée (pas de plantage) et notée avec la raison. |
+| `expresso_spots/sequence.py` | Résume les actions préflop d'une main en une ligne de texte, ex. `"BTN:R SB:C BB:F"`. Pratique pour repérer d'un coup d'œil le déroulé d'une main. |
 | `expresso_spots/__init__.py` | Marque le dossier `expresso_spots/` comme un « paquet » Python, c'est-à-dire un dossier dont on peut importer les fichiers (`from expresso_spots import parser`). |
 | `anonymize.py` | Outil de développement. Remplace les pseudos d'un historique par `Joueur1`, `Joueur2`, … pour pouvoir copier des mains dans les tests sans publier de vrais pseudos. Réutilise `read_history_file` du parseur. |
+| `tests/test_sequence.py` | Tests de la séquence préflop, sur chaque fixture et sur quelques actions isolées. |
 | `tests/test_parser.py` | Tests du parseur : une série de tests par fixture, plus des mains construites à la main pour les cas d'erreur. |
 | `tests/test_anonymize.py` | Tests de `anonymize.py`, sur des mains inventées, plus un garde-fou qui vérifie que toutes les fixtures sont anonymisées. |
 | `tests/fixtures/` | Mains réelles anonymisées, une par fichier, une par cas à tester. |
@@ -63,6 +66,35 @@ Hand 5172839163690483713-4-1792251452, blindes 10/20
   Joueur3 : siège 3, BTN, tapis 590 (29,5 BB), cartes montrées "Qs Th"
   Actions préflop : BTN RAISE 40, SB CALL 40, BB FOLD 0
 ```
+
+6. **`build_preflop_sequence(hand)`** (dans `sequence.py`) parcourt `hand.preflop_actions()` et
+   transforme chaque action en code avec `build_action_code` : la position, deux-points, puis
+   une lettre. Les codes sont assemblés avec des espaces (`" ".join(...)`) :
+
+   ```
+   BTN RAISE 40  ->  "BTN:R"
+   SB  CALL  40  ->  "SB:C"
+   BB  FOLD  0   ->  "BB:F"
+   séquence      ->  "BTN:R SB:C BB:F"
+   ```
+
+## La séquence préflop
+
+| Lettre | Action | Exemple |
+|---|---|---|
+| `F` | fold | `BB:F` |
+| `X` | check | `BB:X` (la BB n'a rien à payer et ne relance pas) |
+| `C` | call (y compris un limp) | `SB:C` |
+| `R` | raise | `BTN:R` |
+| `RA` | raise à tapis | `BTN:RA` |
+
+- Seules les **relances** à tapis reçoivent le `A` (règle de la spec). Un call à tapis reste `C` ;
+  l'information reste disponible dans `action.is_all_in`.
+- Un joueur qui n'est ni BTN, ni SB, ni BB (à 4 joueurs ou plus) apparaît avec `?` : `?:F BTN:R ...`.
+- En heads-up, il n'y a pas de BTN : le bouton paye la petite blinde et apparaît comme `SB`.
+- Les blindes n'apparaissent pas : la séquence commence à la première action volontaire.
+- Exemples réels fréquents à 3 joueurs : `BTN:F SB:F` (la BB gagne les blindes),
+  `BTN:F SB:C BB:X` (la SB complète, la BB checke), `BTN:RA SB:F BB:F` (le bouton fait tapis, tout le monde se couche).
 
 ## Comment le parseur reconnaît chaque ligne
 
