@@ -109,8 +109,11 @@ Seat 2: Joueur2 (small blind) showed [Qs Qc] and won 225 with One pair : Queens
 
 Points d'attention :
 
-- Le libellé all-in (ex. `and is all-in`) est à confirmer sur un vrai fichier.
-- Les antes éventuelles (`posts ante`) ne comptent pas comme une action volontaire.
+- Le libellé all-in est `and is all-in`, à la fin de la ligne (confirmé sur un vrai fichier). Il peut aussi suivre une blinde : `posts big blind 40 and is all-in`.
+- Les Expresso n'ont pas d'antes. Si une ligne `posts ante` apparaissait, elle ne compterait pas comme une action volontaire.
+- Il n'y a pas de joueur « sitting out » dans les fichiers observés : un joueur éliminé disparaît simplement des lignes `Seat`.
+- Les tables sont en 3-max : une main réelle a 2 ou 3 joueurs, jamais 4 ou plus.
+- Libellés détaillés observés : voir `docs/GUIDE_LECTURE.md`, section « Le format réel des historiques Winamax ».
 - Positions : la **SB** est le joueur qui `posts small blind`, la **BB** celui qui `posts big blind`, le **BTN** est le troisième joueur (en 3-handed). Vérifier la cohérence avec `Seat #X is the button`.
 - Une ligne de main qui n'est pas reconnue ne doit **pas** faire planter le programme : la main est ignorée et comptée dans un compteur « mains ignorées », avec la raison.
 
@@ -131,7 +134,7 @@ Comportement :
 1. Lit le fichier d'entrée (mêmes règles d'encodage que le parseur).
 2. Pour chaque main, récupère les pseudos à partir des lignes `Seat N: <pseudo> (<tapis>)`.
 3. Attribue à chaque pseudo un nom neutre `Joueur1`, `Joueur2`, … **Le même pseudo garde le même nom neutre dans tout le fichier**, pour que les tests restent cohérents si un joueur apparaît dans plusieurs mains.
-4. Remplace chaque pseudo partout où il apparaît dans la main : sièges, blindes, `Dealt to`, actions, showdown, résumé.
+4. Remplace chaque pseudo aux endroits où Winamax écrit un pseudo : au début des lignes (blindes, actions, showdown), après `Seat N: ` (sièges et résumé) et après `Dealt to `. Le reste de la ligne n'est pas modifié, pour ne pas abîmer un mot de Winamax identique à un pseudo (ex. un joueur nommé `King` et `High card : King`).
 5. Remplace les pseudos du plus long au plus court, pour éviter qu'un pseudo contenu dans un autre (ex. `Max` dans `Max75`) ne soit remplacé de travers.
 6. Écrit le fichier de sortie et affiche le nombre de mains et de pseudos remplacés.
 7. Vérifie à la fin qu'aucun pseudo d'origine ne reste dans le fichier de sortie ; sinon, affiche un avertissement avec la ligne concernée.
@@ -272,7 +275,7 @@ Chaque issue doit laisser le projet dans un état qui fonctionne, avec ses tests
 **#1 — Initialisation et échantillons**
 - Créer l'arborescence, `requirements.txt`, `README.md` minimal.
 - Écrire `anonymize.py` selon la section 4 bis, avec un test sur un petit exemple inventé (pseudo avec espace, pseudo contenu dans un autre, même pseudo sur deux mains).
-- À partir des historiques que l'utilisateur place dans `data/`, extraire et **anonymiser** des mains dans `tests/fixtures/`, couvrant : open BTN + call SB, open BTN + fold SB, open BTN + 3-bet SB, open BTN à tapis, limp BTN, tapis ≤ 15 BB, main à 2 joueurs, main à 4 joueurs ou plus, showdown avec cartes montrées.
+- À partir des historiques que l'utilisateur place dans `data/`, extraire et **anonymiser** des mains dans `tests/fixtures/`, couvrant : open BTN + call SB, open BTN + fold SB, open BTN + 3-bet SB, open BTN à tapis, limp BTN, tapis ≤ 15 BB, main à 2 joueurs, main à 4 joueurs ou plus (inventée à la main : aucune main réelle n'en a, les tables étant en 3-max), showdown avec cartes montrées.
 - Noter dans `docs/GUIDE_LECTURE.md` les libellés exacts observés (raise, all-in, shows, sitting out).
 - ✅ Critère : les fixtures existent, sont anonymisées (aucun pseudo réel) et chaque cas est identifié par un commentaire ou un nom de fichier clair.
 
