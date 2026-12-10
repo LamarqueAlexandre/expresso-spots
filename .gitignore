@@ -1,0 +1,33 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# --- Environnement virtuel ---
+.venv/
+venv/
+env/
+
+# --- Tests et outils ---
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Streamlit (secrets éventuels) ---
+.streamlit/secrets.toml
+
+# --- Claude Code : réglages personnels (settings.json, lui, est commité) ---
+.claude/settings.local.json
+
+# --- Éditeurs et système ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Historiques de mains personnels ---
+# Tes vrais fichiers Winamax vont dans data/ et ne sont pas publiés.
+# Les extraits de tests (tests/fixtures/, anonymisés) restent dans le dépôt.
+data/
