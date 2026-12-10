@@ -16,7 +16,7 @@ tapis du BTN et de la SB > 15 BB.
 | `open_btn_3bet_sb_tapis.txt` | Open BTN, 3-bet SB à tapis | 20 | 24,5 BB | 25,5 BB | oui | RAISE |
 | `open_btn_tapis.txt` | Open BTN à tapis (exclu par C5) | 20 | 25,25 BB | 23 BB | non (C5) | — |
 | `limp_btn.txt` | Le BTN limpe (exclu par C4) | 20 | 27 BB | 23 BB | non (C4) | — |
-| `fold_btn.txt` | Le BTN folde (exclu par C4) | 30 | 31 BB | 14,3 BB | non (C4) | — |
+| `fold_btn.txt` | Le BTN folde (exclu par C4) | 20 | 26 BB | 24 BB | non (C4) | — |
 | `tapis_sb_15bb_pile.txt` | Tapis SB **exactement** 15 BB (exclu par C3 : il faut strictement plus de 15) | 30 | 21,9 BB | 15 BB | non (C3) | — |
 | `tapis_sb_moins_15bb.txt` | Tapis SB < 15 BB, la SB paye quand même (exclu par C3) | 30 | 15,3 BB | 13,6 BB | non (C3) | — |
 | `tapis_btn_moins_15bb.txt` | Tapis BTN < 15 BB, la SB paye (exclu par C2) | 40 | 12,45 BB | 16,55 BB | non (C2) | — |

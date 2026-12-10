@@ -233,6 +233,8 @@ Un spot = un objet (ou un simple dictionnaire) avec :
 
 Une liste `ALL_SPOTS` regroupe les spots disponibles. **Ajouter un spot = ajouter une entrée dans cette liste**, sans modifier les autres fichiers.
 
+Implémentation : une classe simple `Spot(name, hero_position, is_eligible, get_response)`, dont les deux derniers attributs sont des fonctions. Pour le spot « SB vs open BTN », chaque condition C1 à C6 est une petite fonction, et `find_first_failed_condition(hand)` renvoie la première condition non remplie (`"C1"` … `"C6"`) ou `None`, pour savoir pourquoi une main est exclue.
+
 ### 5.4 Statistiques (`stats.py`)
 
 - `compute_spot_stats(hands, spot)` renvoie un dictionnaire :
