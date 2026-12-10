@@ -161,7 +161,8 @@ expresso-spots/
 │   ├── sequence.py           # construction de la séquence préflop
 │   ├── spots.py              # définitions des spots (filtres)
 │   ├── stats.py              # comptage CALL / FOLD / RAISE, fréquence
-│   └── matrix.py             # conversion des cartes et matrice 13x13
+│   ├── matrix.py             # conversion des cartes et matrice 13x13
+│   └── display.py            # mise en forme des résultats pour l'interface
 ├── docs/
 │   ├── SPEC.md               # ces spécifications
 │   └── GUIDE_LECTURE.md      # comment lire et comprendre le code
@@ -171,7 +172,8 @@ expresso-spots/
     ├── test_sequence.py
     ├── test_spots.py
     ├── test_stats.py
-    └── test_matrix.py
+    ├── test_matrix.py
+    └── test_display.py
 ```
 
 ### 5.1 Modèle de données (`models.py`)
@@ -260,6 +262,13 @@ Implémentation : une classe simple `Spot(name, hero_position, is_eligible, get_
   - **matrice 13x13** colorée selon le nombre d'occurrences (plus c'est fréquent, plus la couleur est foncée), avec le libellé de la main et le compte dans chaque case ;
   - nombre total de mains montrées au showdown.
 - Lancement : `streamlit run app.py`.
+
+Choix d'implémentation :
+
+- Le fichier envoyé arrive en octets : `decode_history_bytes` (dans `parser.py`) le transforme en texte avec les mêmes règles d'encodage que `read_history_file`, puis `parse_text` prend le relais.
+- La mise en forme testable est dans `expresso_spots/display.py` (`format_call_frequency`, `build_colored_matrix`…) : `app.py` ne fait qu'enchaîner les appels et afficher.
+- Matrice : un DataFrame pandas de textes coloré avec `Styler.background_gradient` (palette matplotlib `Greens`, de 0 au maximum), affiché avec `st.table`. Une case affiche `"AKs : 3"` ; une case à 0 n'affiche que son libellé, pour faire ressortir les mains montrées.
+- Les mains ignorées sont détaillées (identifiant et raison) dans un bloc dépliable.
 
 ## 6. Documentation (obligatoire)
 

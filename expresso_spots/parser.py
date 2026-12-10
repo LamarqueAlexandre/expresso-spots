@@ -89,6 +89,22 @@ def read_history_file(file_path: str) -> str:
             return history_file.read()
 
 
+def decode_history_bytes(file_content: bytes) -> str:
+    """
+    Transforme le contenu brut d'un fichier (des octets) en texte.
+
+    Sert à l'interface : un fichier envoyé par le navigateur arrive sous forme
+    d'octets, pas sous forme de chemin sur le disque. Mêmes règles d'encodage
+    que read_history_file : "utf-8-sig", puis "latin-1" en secours.
+
+    Exemple : decode_history_bytes(b"Winamax Poker") -> "Winamax Poker"
+    """
+    try:
+        return file_content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return file_content.decode("latin-1")
+
+
 def split_into_hand_texts(text: str) -> list:
     """
     Découpe le texte complet en mains.

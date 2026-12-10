@@ -15,8 +15,10 @@ Ordre de lecture conseillé :
 5. `expresso_spots/spots.py` et `tests/test_spots.py` : le spot « SB vs open BTN », condition par condition.
 6. `expresso_spots/stats.py` et `tests/test_stats.py` : le comptage des réponses et la fréquence de call.
 7. `expresso_spots/matrix.py` et `tests/test_matrix.py` : la conversion des cartes et la grille 13x13.
-8. `tests/fixtures/README.md` : la liste des mains de test et ce que chacune doit donner.
-9. `anonymize.py` et `tests/test_anonymize.py` : l'outil qui prépare les mains de test (autonome).
+8. `expresso_spots/display.py` et `tests/test_display.py` : la mise en forme des résultats (pourcentage, matrice colorée).
+9. `app.py` : l'interface Streamlit, qui enchaîne tous les fichiers précédents.
+10. `tests/fixtures/README.md` : la liste des mains de test et ce que chacune doit donner.
+11. `anonymize.py` et `tests/test_anonymize.py` : l'outil qui prépare les mains de test (autonome).
 
 ## Le rôle de chaque fichier
 
@@ -28,24 +30,30 @@ Ordre de lecture conseillé :
 | `expresso_spots/spots.py` | Définit les spots. Pour l'instant un seul : « SB vs open BTN », avec une petite fonction par condition (C1 à C6). La liste `ALL_SPOTS` regroupe les spots proposés dans l'interface. |
 | `expresso_spots/stats.py` | Pour un spot et une liste de mains : compte les mains éligibles, les CALL, FOLD et RAISE, et calcule la fréquence de call. |
 | `expresso_spots/matrix.py` | Convertit deux cartes en catégorie (`"Ah Kd"` → `"AKo"`) et construit la grille 13x13 qui compte les mains montrées par le joueur étudié après un CALL. |
+| `expresso_spots/display.py` | Met les résultats en forme pour l'interface, sans aucun calcul de poker : la fréquence en texte (`"42,5 % (17 / 40)"`) et la matrice en tableau pandas coloré. Séparé de `app.py` pour pouvoir être testé. |
+| `app.py` | L'interface Streamlit : choix du fichier et du spot, puis affichage des résultats. Elle ne fait qu'appeler les autres fichiers dans l'ordre. |
 | `expresso_spots/__init__.py` | Marque le dossier `expresso_spots/` comme un « paquet » Python, c'est-à-dire un dossier dont on peut importer les fichiers (`from expresso_spots import parser`). |
 | `anonymize.py` | Outil de développement. Remplace les pseudos d'un historique par `Joueur1`, `Joueur2`, … pour pouvoir copier des mains dans les tests sans publier de vrais pseudos. Réutilise `read_history_file` du parseur. |
 | `tests/test_sequence.py` | Tests de la séquence préflop, sur chaque fixture et sur quelques actions isolées. |
 | `tests/test_spots.py` | Un ou plusieurs tests par condition C1 à C6, qui vérifient qu'une main est exclue par la bonne condition. |
 | `tests/test_stats.py` | Statistiques calculées sur l'ensemble des fixtures (résultat connu) et cas sans aucune main éligible. |
 | `tests/test_matrix.py` | Conversion des cartes, position des cases (paires, suitées, offsuit), et quelles mains sont comptées ou non dans la matrice. |
-| `tests/test_parser.py` | Tests du parseur : une série de tests par fixture, plus des mains construites à la main pour les cas d'erreur. |
+| `tests/test_display.py` | Format du pourcentage et de la fréquence, texte des cases, et vérification que la matrice colorée se construit (y compris vide). |
+| `tests/test_parser.py` | Tests du parseur : une série de tests par fixture, plus des mains construites à la main pour les cas d'erreur et pour le décodage d'un fichier envoyé par l'interface. |
 | `tests/test_anonymize.py` | Tests de `anonymize.py`, sur des mains inventées, plus un garde-fou qui vérifie que toutes les fixtures sont anonymisées. |
 | `tests/fixtures/` | Mains réelles anonymisées, une par fichier, une par cas à tester. |
 | `pytest.ini` | Réglages de pytest : où sont les tests, et depuis quel dossier importer le code. |
 | `requirements.txt` | Liste des bibliothèques à installer avec `pip`. |
 
-## Le trajet d'une main (jusqu'ici)
+## Le trajet d'une main
 
 Exemple : la main de `tests/fixtures/open_btn_call_sb_showdown.txt`.
 
-1. **`parse_file(chemin)`** lit le fichier avec `read_history_file` (UTF-8, ou latin-1 en secours),
-   puis appelle `parse_text(texte)`.
+1. **Lecture du fichier.** Deux chemins possibles, qui aboutissent tous deux à `parse_text(texte)` :
+   - dans les tests et `anonymize.py` : **`parse_file(chemin)`** lit le fichier sur le disque avec
+     `read_history_file` (UTF-8, ou latin-1 en secours) ;
+   - dans l'interface : le fichier envoyé par le navigateur arrive en **octets** ;
+     **`decode_history_bytes(octets)`** le transforme en texte, avec les mêmes règles d'encodage.
 2. **`parse_text`** découpe le texte en mains avec `split_into_hand_texts` (une main commence à
    chaque ligne `Winamax Poker`), puis appelle `parse_hand` pour chacune. Il renvoie un dictionnaire :
    `{"hands": [liste de Hand], "ignored_hands": [{"hand_id": ..., "reason": ...}]}`.
@@ -114,6 +122,52 @@ Hand 5172839163690483713-4-1792251452, blindes 10/20
     get_cell_position("97o")    ->  [7, 5]    (ligne du 7, colonne du 9 : sous la diagonale)
     grid[7][5]                  ->  0 + 1 = 1
     ```
+
+11. **L'affichage** (dans `app.py`, avec l'aide de `display.py`) :
+
+    ```
+    format_call_frequency(stats)  ->  "40,0 % (2 / 5)"      (sur les 13 fixtures)
+    count_hands_in_matrix(grid)   ->  1
+    build_colored_matrix(grid)    ->  tableau 13x13, la case de la ligne « 7 », colonne « 9 » affiche "97o : 1" en vert
+    ```
+
+## L'interface (`app.py`)
+
+**Comment Streamlit fonctionne.** Streamlit exécute `app.py` **de haut en bas, à chaque
+interaction** (fichier choisi, spot changé…). Chaque appel `st.xxx(...)` ajoute un élément à la
+page, dans l'ordre. Il n'y a donc ni événement ni boucle à écrire : on décrit la page. C'est
+un peu comme un script PHP qui génère toute la page à chaque requête.
+
+La fonction `main()` fait, dans l'ordre :
+
+| Étape | Code | Ce qui s'affiche |
+|---|---|---|
+| Titre | `st.title(...)` | « expresso-spots » |
+| Fichier | `st.file_uploader(...)` | une zone pour choisir le `.txt` ; renvoie `None` tant qu'aucun fichier n'est choisi |
+| Spot | `st.selectbox("Spot", ALL_SPOTS, format_func=get_spot_name)` | un menu avec le nom de chaque spot ; renvoie l'objet `Spot` choisi |
+| Pas de fichier | `st.info(...)` puis `return` | un message d'aide ; la suite n'est pas exécutée |
+| Lecture | `decode_history_bytes` puis `parse_text` | — |
+| Comptes | `show_file_counts` | mains dans le fichier, mains ignorées (et le détail dans un bloc dépliable) |
+| Fréquence | `compute_spot_stats` puis `show_call_frequency` | mains éligibles, fréquence de call |
+| Matrice | `build_matrix` puis `show_matrix` | total de mains montrées et grille colorée |
+
+**`format_func=get_spot_name`** : le menu reçoit les objets `Spot` eux-mêmes ; `format_func`
+est la fonction (passée sans parenthèses, voir « Fonction comme valeur ») qui donne le texte à
+afficher pour chacun.
+
+**La matrice colorée** (`build_colored_matrix` dans `display.py`) se construit en trois temps :
+
+1. `build_matrix_text_table` : un DataFrame pandas de textes, ex. `"AKs : 3"`. Une case à 0
+   n'affiche que son libellé (`"72o"`), pour que les mains réellement montrées ressortent.
+2. `build_matrix_count_table` : le même tableau, mais avec les nombres.
+3. `text_table.style.background_gradient(cmap="Greens", gmap=count_table, axis=None, vmin=0)` :
+   pandas colore chaque case de texte selon le nombre de la même case. Plus le nombre est grand,
+   plus le vert est foncé ; une case à 0 reste blanche. `axis=None` compare toutes les cases
+   entre elles. Le résultat est affiché avec `st.table`.
+
+**Pourquoi un fichier `display.py` à part ?** Importer `app.py` lancerait l'interface : on ne
+peut pas le tester facilement avec pytest. Tout ce qui se teste (le format du pourcentage, le
+contenu des cases) est donc rangé dans `display.py`, et `app.py` se contente d'afficher.
 
 ## La matrice des mains montrées
 
@@ -416,3 +470,7 @@ Seat 3: Joueur3 (button) showed [Qs Th] and lost with One pair : 8
 | Fonction comme valeur | Écrire le nom d'une fonction **sans** parenthèses la désigne sans l'appeler ; on peut alors la ranger dans une variable. Comme un `callable` en PHP. |
 | Dictionnaire (`dict`) | Tableau associatif, comme un `array` PHP avec des clés : `{"Max": "Joueur1"}`. |
 | Liste (`list`) | Tableau indexé, comme un `array` PHP sans clés : `["a", "b"]`. |
+| Streamlit | Bibliothèque qui transforme un script Python en page web : chaque `st.xxx(...)` ajoute un élément à la page. |
+| DataFrame | Tableau à deux dimensions de la bibliothèque pandas, avec des noms de lignes (l'« index ») et de colonnes. `table.loc["A", "K"]` lit la case de la ligne A, colonne K. |
+| Styler | Un DataFrame avec sa mise en forme (couleurs…), obtenu par `table.style`. |
+| Octets (`bytes`) | Le contenu brut d'un fichier, avant de le transformer en texte avec un encodage (`.decode("utf-8")`). |
