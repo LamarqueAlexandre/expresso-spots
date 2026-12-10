@@ -244,8 +244,9 @@ Implémentation : une classe simple `Spot(name, hero_position, is_eligible, get_
 ### 5.5 Matrice (`matrix.py`)
 
 - `cards_to_category("Qs Qc")` → `"QQ"` ; `"Ah Kd"` → `"AKo"` ; `"Ts 9s"` → `"T9s"`.
-- `build_matrix(hands, spot)` renvoie une grille 13x13 (liste de listes, ou DataFrame pandas) avec les comptes, pour les mains éligibles où la SB a CALL et a montré ses cartes.
-- Une fonction pour obtenir le libellé de chaque case (`"AKs"`, `"AKo"`, …) afin de l'afficher dans la grille.
+- `build_matrix(hands, spot)` renvoie une grille 13x13 (**liste de listes** d'entiers, `grid[ligne][colonne]`) avec les comptes, pour les mains éligibles où la SB a CALL et a montré ses cartes. La conversion en DataFrame pandas est laissée à l'interface.
+- Une fonction pour obtenir le libellé de chaque case (`"AKs"`, `"AKo"`, …) afin de l'afficher dans la grille : `get_cell_label(ligne, colonne)`, et `get_all_cell_labels()` pour la grille complète des libellés.
+- `get_cell_position(categorie)` fait l'inverse (libellé → `[ligne, colonne]`), et `count_hands_in_matrix(grid)` donne le total de mains montrées.
 
 ### 5.6 Interface (`app.py`, Streamlit)
 

@@ -14,8 +14,9 @@ Ordre de lecture conseillé :
 4. `expresso_spots/sequence.py` et `tests/test_sequence.py` : le résumé d'une main en une ligne (`"BTN:R SB:C BB:F"`).
 5. `expresso_spots/spots.py` et `tests/test_spots.py` : le spot « SB vs open BTN », condition par condition.
 6. `expresso_spots/stats.py` et `tests/test_stats.py` : le comptage des réponses et la fréquence de call.
-7. `tests/fixtures/README.md` : la liste des mains de test et ce que chacune doit donner.
-8. `anonymize.py` et `tests/test_anonymize.py` : l'outil qui prépare les mains de test (autonome).
+7. `expresso_spots/matrix.py` et `tests/test_matrix.py` : la conversion des cartes et la grille 13x13.
+8. `tests/fixtures/README.md` : la liste des mains de test et ce que chacune doit donner.
+9. `anonymize.py` et `tests/test_anonymize.py` : l'outil qui prépare les mains de test (autonome).
 
 ## Le rôle de chaque fichier
 
@@ -26,11 +27,13 @@ Ordre de lecture conseillé :
 | `expresso_spots/sequence.py` | Résume les actions préflop d'une main en une ligne de texte, ex. `"BTN:R SB:C BB:F"`. Pratique pour repérer d'un coup d'œil le déroulé d'une main. |
 | `expresso_spots/spots.py` | Définit les spots. Pour l'instant un seul : « SB vs open BTN », avec une petite fonction par condition (C1 à C6). La liste `ALL_SPOTS` regroupe les spots proposés dans l'interface. |
 | `expresso_spots/stats.py` | Pour un spot et une liste de mains : compte les mains éligibles, les CALL, FOLD et RAISE, et calcule la fréquence de call. |
+| `expresso_spots/matrix.py` | Convertit deux cartes en catégorie (`"Ah Kd"` → `"AKo"`) et construit la grille 13x13 qui compte les mains montrées par le joueur étudié après un CALL. |
 | `expresso_spots/__init__.py` | Marque le dossier `expresso_spots/` comme un « paquet » Python, c'est-à-dire un dossier dont on peut importer les fichiers (`from expresso_spots import parser`). |
 | `anonymize.py` | Outil de développement. Remplace les pseudos d'un historique par `Joueur1`, `Joueur2`, … pour pouvoir copier des mains dans les tests sans publier de vrais pseudos. Réutilise `read_history_file` du parseur. |
 | `tests/test_sequence.py` | Tests de la séquence préflop, sur chaque fixture et sur quelques actions isolées. |
 | `tests/test_spots.py` | Un ou plusieurs tests par condition C1 à C6, qui vérifient qu'une main est exclue par la bonne condition. |
 | `tests/test_stats.py` | Statistiques calculées sur l'ensemble des fixtures (résultat connu) et cas sans aucune main éligible. |
+| `tests/test_matrix.py` | Conversion des cartes, position des cases (paires, suitées, offsuit), et quelles mains sont comptées ou non dans la matrice. |
 | `tests/test_parser.py` | Tests du parseur : une série de tests par fixture, plus des mains construites à la main pour les cas d'erreur. |
 | `tests/test_anonymize.py` | Tests de `anonymize.py`, sur des mains inventées, plus un garde-fou qui vérifie que toutes les fixtures sont anonymisées. |
 | `tests/fixtures/` | Mains réelles anonymisées, une par fichier, une par cas à tester. |
@@ -101,6 +104,46 @@ Hand 5172839163690483713-4-1792251452, blindes 10/20
 9. **`compute_spot_stats(hands, spot)`** (dans `stats.py`) fait ces deux appels pour chaque main
    du fichier et compte les réponses. Pour cette main, `eligible` et `call` augmentent de 1. À la fin :
    `call_frequency = call / eligible`, ou `None` s'il n'y a aucune main éligible.
+
+10. **`build_matrix(hands, spot)`** (dans `matrix.py`) reprend chaque main. Pour celle-ci,
+    `get_shown_cards_after_call` vérifie qu'elle est éligible, que la réponse est `CALL`, et renvoie
+    les cartes **montrées** par la SB : `"9s 7h"`. Ensuite :
+
+    ```
+    cards_to_category("9s 7h")  ->  "97o"     (9 plus fort que 7, couleurs différentes)
+    get_cell_position("97o")    ->  [7, 5]    (ligne du 7, colonne du 9 : sous la diagonale)
+    grid[7][5]                  ->  0 + 1 = 1
+    ```
+
+## La matrice des mains montrées
+
+La grille a 13 lignes et 13 colonnes, dans l'ordre `A K Q J T 9 8 7 6 5 4 3 2`.
+Chaque case correspond à une des 169 catégories de mains :
+
+```
+         A     K     Q    ...
+    A   AA    AKs   AQs   ...     <- au-dessus de la diagonale : suitées
+    K   AKo   KK    KQs   ...
+    Q   AQo   KQo   QQ    ...     <- diagonale : paires
+   ...                            <- en dessous : offsuit
+```
+
+- **Conversion** (`cards_to_category`) : chaque carte s'écrit en deux caractères, le rang puis la
+  couleur (`"Ah"` = As de cœur, `"Td"` = Dix de carreau). On met la carte la plus forte en premier,
+  puis `s` si les deux couleurs sont identiques, `o` sinon, et rien pour une paire.
+- **Numéro de ligne ou de colonne** (`get_rank_index`) : la position du rang dans la liste `RANKS`
+  (A → 0, K → 1, … 2 → 12). Plus le numéro est petit, plus la carte est forte.
+- **Case d'une catégorie** (`get_cell_position`) : pour une suitée, ligne = carte forte et
+  colonne = carte faible (au-dessus de la diagonale) ; pour une offsuit, c'est l'inverse.
+  `get_cell_label` fait le chemin inverse : d'une case vers son libellé.
+- **La grille** est une liste de 13 listes de 13 nombres : `grid[ligne][colonne]`.
+  Comme un tableau PHP à deux dimensions `$grid[$ligne][$colonne]`.
+- **Quelles mains sont comptées ?** Les mains éligibles où la SB a fait CALL **et** a montré ses
+  cartes : au showdown, dans le résumé, ou volontairement après que tout le monde a foldé.
+  Les cartes `Dealt to` de l'auteur de l'historique ne comptent pas s'il ne les a pas montrées.
+- `count_hands_in_matrix` donne le total de mains montrées (la somme de toutes les cases).
+
+Sur l'historique réel : 85 calls de la SB, dont **25** avec les cartes montrées.
 
 ## Le spot « SB vs open BTN »
 
@@ -368,6 +411,8 @@ Seat 3: Joueur3 (button) showed [Qs Th] and lost with One pair : 8
 | `raise` / `try` / `except` | Lever une erreur / essayer un bloc / attraper l'erreur. Comme `throw` / `try` / `catch` en PHP. |
 | Spot | Une situation précise d'une main de poker, ex. « la SB face à un open du bouton ». |
 | Éligible | Se dit d'une main qui correspond au spot étudié (elle entre dans le calcul de la fréquence). |
+| Suitée / offsuit | Deux cartes de la même couleur (`s`) / de couleurs différentes (`o`). |
+| Matrice 13x13 | Le tableau standard des 169 mains de départ au poker (paires, suitées, offsuit). |
 | Fonction comme valeur | Écrire le nom d'une fonction **sans** parenthèses la désigne sans l'appeler ; on peut alors la ranger dans une variable. Comme un `callable` en PHP. |
 | Dictionnaire (`dict`) | Tableau associatif, comme un `array` PHP avec des clés : `{"Max": "Joueur1"}`. |
 | Liste (`list`) | Tableau indexé, comme un `array` PHP sans clés : `["a", "b"]`. |
