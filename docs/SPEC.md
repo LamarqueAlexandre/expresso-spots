@@ -48,6 +48,8 @@ Pour l'instant, **seul le call est affiché**, mais le code compte aussi FOLD et
 
 Parmi les mains éligibles où la SB a **CALL**, on garde celles où les cartes de la SB sont **visibles au showdown** (ligne `shows` dans la section showdown, ou cartes montrées dans le résumé).
 
+Les cartes montrées **volontairement** sans showdown (la SB gagne parce que tout le monde a foldé, puis montre quand même) **sont comptées** aussi. Autrement dit : toute main où `Player.cards` de la SB est connu entre dans la matrice, que `went_to_showdown` soit vrai ou non.
+
 Chaque main est convertie en l'une des 169 catégories :
 
 - paires : `AA`, `KK`, … `22`
