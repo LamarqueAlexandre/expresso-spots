@@ -217,7 +217,9 @@ Inspiré des strings « actors / aggressors » de PokerTracker, mais lisible :
 - Fonction `build_preflop_sequence(hand)` qui renvoie une chaîne du type :
   `"BTN:R SB:C BB:F"`
   avec les codes `F` (fold), `C` (call), `R` (raise), `X` (check).
-- Si une raise est à tapis, on ajoute `A` : `"BTN:RA"`.
+- Si une raise est à tapis, on ajoute `A` : `"BTN:RA"`. Un call à tapis reste `C`.
+- Un joueur sans position (ni BTN, ni SB, ni BB, à 4 joueurs ou plus) est noté `?` : `"?:F BTN:R SB:C BB:F"`.
+- Les blindes ne figurent pas dans la séquence ; si personne n'agit au préflop, la séquence est vide.
 - La chaîne sert à filtrer rapidement ; les détails (montants, all-in) restent dans `hand.actions`.
 
 ### 5.3 Spots (`spots.py`)
