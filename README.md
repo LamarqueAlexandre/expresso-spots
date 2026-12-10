@@ -7,7 +7,7 @@ Premier spot visé : **la SB face à un open du bouton**.
 Les spécifications sont dans [docs/SPEC.md](docs/SPEC.md).
 Pour comprendre le code, lire [docs/GUIDE_LECTURE.md](docs/GUIDE_LECTURE.md).
 
-> Projet en cours : le parseur, les spots et le calcul de la fréquence de call sont disponibles ; la matrice et l'interface arrivent ensuite.
+> Projet en cours : le parseur, les spots, la fréquence de call et la matrice des mains montrées sont disponibles ; l'interface arrive ensuite.
 
 ## Installation
 
