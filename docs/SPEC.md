@@ -141,16 +141,15 @@ Les pseudos peuvent contenir des espaces, des chiffres ou des caractères spéci
 ## 5. Architecture
 
 ```
-poker-spots/
+expresso-spots/
 ├── .claude/
-│   ├── CLAUDE.md             # règles de code et de Git pour Claude Code
-│   └── settings.json         # réglages Claude Code (permissions, attribution)
+│   └── CLAUDE.md             # règles de code et de Git pour Claude Code
 ├── README.md
 ├── requirements.txt          # streamlit, pandas, matplotlib, pytest
 ├── app.py                    # interface Streamlit
 ├── anonymize.py              # anonymise un historique Winamax (outil de dev)
 ├── data/                     # vrais historiques (ignoré par Git, jamais commité)
-├── poker_spots/
+├── expresso_spots/
 │   ├── __init__.py
 │   ├── models.py             # classes Hand, Player, Action
 │   ├── parser.py             # fichier texte -> liste de Hand
