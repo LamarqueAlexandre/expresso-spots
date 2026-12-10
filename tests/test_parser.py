@@ -7,7 +7,7 @@ Le tableau de tests/fixtures/README.md indique ce que chaque main contient.
 
 import os
 
-from expresso_spots.parser import parse_file, parse_text
+from expresso_spots.parser import decode_history_bytes, parse_file, parse_text
 
 
 FIXTURES_FOLDER = os.path.join(os.path.dirname(__file__), "fixtures")
@@ -304,3 +304,23 @@ def test_windows_line_endings_are_accepted():
     text = VALID_HAND.replace("\n", "\r\n")
     result = parse_text(text)
     assert len(result["hands"]) == 1
+
+
+# --- Fichier envoyé par l'interface (octets) --------------------------------
+
+
+def test_uploaded_utf8_bytes_are_decoded():
+    text = decode_history_bytes(VALID_HAND.encode("utf-8"))
+    result = parse_text(text)
+    assert len(result["hands"]) == 1
+
+
+def test_uploaded_bytes_with_bom_are_decoded():
+    text = decode_history_bytes(VALID_HAND.encode("utf-8-sig"))
+    # Le BOM est retiré : le texte commence directement par "Winamax Poker".
+    assert text.startswith("Winamax Poker")
+
+
+def test_uploaded_latin1_bytes_are_decoded():
+    text = decode_history_bytes("Joueur été".encode("latin-1"))
+    assert text == "Joueur été"
