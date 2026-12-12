@@ -1,7 +1,22 @@
 # Guide de lecture du code
 
 Ce guide explique comment lire et comprendre le code du projet, même en débutant en Python.
-Il est complété au fur et à mesure des issues : chaque issue y ajoute ce qu'elle apporte.
+Il doit être mis à jour dans la même issue que le code qu'il décrit.
+
+Sommaire :
+
+- [Par où commencer](#par-où-commencer)
+- [Le rôle de chaque fichier](#le-rôle-de-chaque-fichier)
+- [Le trajet d'une main](#le-trajet-dune-main) : de la ligne de texte jusqu'à la case de la matrice
+- [L'interface](#linterface-apppy)
+- [La matrice des mains montrées](#la-matrice-des-mains-montrées)
+- [Le spot « SB vs open BTN »](#le-spot--sb-vs-open-btn-)
+- [Ajouter un nouveau spot](#ajouter-un-nouveau-spot)
+- [La séquence préflop](#la-séquence-préflop)
+- [Comment le parseur reconnaît chaque ligne](#comment-le-parseur-reconnaît-chaque-ligne) (et pourquoi il n'y a pas d'expression régulière)
+- [Comment fonctionne `anonymize.py`](#comment-fonctionne-anonymizepy)
+- [Le format réel des historiques Winamax](#le-format-réel-des-historiques-winamax)
+- [Glossaire](#glossaire) des termes poker et Python
 
 ## Par où commencer
 
@@ -19,6 +34,26 @@ Ordre de lecture conseillé :
 9. `app.py` : l'interface Streamlit, qui enchaîne tous les fichiers précédents.
 10. `tests/fixtures/README.md` : la liste des mains de test et ce que chacune doit donner.
 11. `anonymize.py` et `tests/test_anonymize.py` : l'outil qui prépare les mains de test (autonome).
+
+Conseils de lecture :
+
+- Ouvrir à côté une main de test, par exemple `tests/fixtures/open_btn_call_sb_showdown.txt`,
+  et la suivre avec la section [Le trajet d'une main](#le-trajet-dune-main).
+- Chaque fichier commence par une docstring (le texte entre `"""`) qui dit à quoi il sert ;
+  chaque fonction aussi. Les lire avant le code.
+- Pour voir ce que renvoie une fonction, le plus simple est de lancer Python dans le dossier
+  du projet et de l'essayer :
+
+  ```python
+  >>> from expresso_spots.parser import parse_file
+  >>> result = parse_file("tests/fixtures/open_btn_call_sb_showdown.txt")
+  >>> hand = result["hands"][0]
+  >>> print(hand)                      # affiche la main grâce à __repr__
+  >>> hand.preflop_actions()
+  ```
+
+  Ou ajouter un `print(...)` temporaire dans le code et lancer un test avec
+  `python -m pytest tests/test_parser.py -s` (`-s` laisse passer les `print`).
 
 ## Le rôle de chaque fichier
 
@@ -219,7 +254,7 @@ SB_VS_BUTTON_OPEN = Spot(
 SB_VS_BUTTON_OPEN.is_eligible(hand)     # appelle is_sb_vs_button_open_eligible(hand)
 ```
 
-C'est ce qui permet à `stats.py` (et plus tard à l'interface) de traiter n'importe quel spot
+C'est ce qui permet à `stats.py`, `matrix.py` et à l'interface de traiter n'importe quel spot
 de la même façon, sans savoir comment il est défini.
 
 **Pourquoi `find_first_failed_condition` ?** Elle renvoie le nom de la première condition non
@@ -242,53 +277,152 @@ Sur l'historique réel (5 650 mains), la répartition est la suivante :
 
 ## Ajouter un nouveau spot
 
-Exemple : « la BB face à un open du BTN, quand la SB s'est couchée ». Tout se passe dans `spots.py`.
+Exemple complet : « la BB face à un open du BTN, quand la SB s'est couchée ».
+Tout se passe dans **`spots.py`** (et dans ses tests). Le parseur, `stats.py`, `matrix.py`,
+`display.py` et `app.py` n'ont **pas** à être modifiés.
+
+> Les conditions ci-dessous sont un exemple pour montrer la méthode. Avant d'ajouter un vrai
+> spot, écrire sa définition exacte dans `docs/SPEC.md` (comme la section 2 pour le premier spot).
+
+### Étape 1 : importer ce qui manque
+
+En haut de `spots.py`, ajouter `POSITION_BIG_BLIND` à la liste des imports de `models.py` :
+
+```python
+from expresso_spots.models import (
+    ACTION_CALL,
+    ACTION_FOLD,
+    ACTION_RAISE,
+    POSITION_BIG_BLIND,      # <- nouveau
+    POSITION_BUTTON,
+    POSITION_SMALL_BLIND,
+    Hand,
+)
+```
+
+### Étape 2 : écrire les conditions qui n'existent pas encore
+
+Une petite fonction par condition, qui renvoie `True` ou `False`. Les conditions déjà écrites
+pour le premier spot (`has_exactly_three_players`, `button_stack_is_deep_enough`,
+`button_opens_with_a_raise`, `button_open_is_not_all_in`) se réutilisent telles quelles.
+
+```python
+def big_blind_stack_is_deep_enough(hand: Hand) -> bool:
+    """Le tapis de la BB au début de la main est strictement supérieur à 15 BB."""
+    big_blind_stack_in_bb = hand.stack_in_bb(POSITION_BIG_BLIND)
+    if big_blind_stack_in_bb is None:
+        return False
+    return big_blind_stack_in_bb > MINIMUM_STACK_IN_BB
+
+
+def small_blind_folds_after_open(hand: Hand) -> bool:
+    """La 2e action du préflop est un fold de la SB (la 1re est l'open du BTN)."""
+    preflop_actions = hand.preflop_actions()
+    # Il faut au moins 2 actions, sinon preflop_actions[1] provoquerait une erreur.
+    if len(preflop_actions) < 2:
+        return False
+    second_action = preflop_actions[1]
+    if second_action.position != POSITION_SMALL_BLIND:
+        return False
+    return second_action.kind == ACTION_FOLD
+
+
+def big_blind_acts_after_small_blind_fold(hand: Hand) -> bool:
+    """La 3e action du préflop est celle de la BB : c'est sa décision qu'on étudie."""
+    preflop_actions = hand.preflop_actions()
+    if len(preflop_actions) < 3:
+        return False
+    third_action = preflop_actions[2]
+    return third_action.position == POSITION_BIG_BLIND
+```
+
+### Étape 3 : la fonction d'éligibilité
+
+Elle enchaîne les conditions dans l'ordre. L'ordre compte : `has_exactly_three_players` passe
+en premier pour garantir qu'il y a bien un BTN, une SB et une BB avant de lire leurs tapis.
+Dès qu'une condition n'est pas remplie, on s'arrête avec `return False`.
 
 ```python
 def is_bb_vs_button_open_eligible(hand: Hand) -> bool:
-    """La main est à 3 joueurs, le BTN ouvre sans tapis, la SB folde, puis la BB décide."""
+    """Renvoie True si la main correspond au spot « BB vs open BTN, SB fold »."""
     if not has_exactly_three_players(hand):
         return False
     if not button_stack_is_deep_enough(hand):
+        return False
+    if not big_blind_stack_is_deep_enough(hand):
         return False
     if not button_opens_with_a_raise(hand):
         return False
     if not button_open_is_not_all_in(hand):
         return False
-    preflop_actions = hand.preflop_actions()
-    if len(preflop_actions) < 3:
+    if not small_blind_folds_after_open(hand):
         return False
-    # 2e action : la SB se couche.
-    if preflop_actions[1].position != POSITION_SMALL_BLIND:
+    if not big_blind_acts_after_small_blind_fold(hand):
         return False
-    if preflop_actions[1].kind != ACTION_FOLD:
-        return False
-    # 3e action : la décision de la BB.
-    return preflop_actions[2].position == POSITION_BIG_BLIND
+    return True
+```
 
+Pour savoir **pourquoi** une main est exclue, on peut plutôt écrire une fonction qui renvoie le
+nom de la condition non remplie, comme `find_first_failed_condition` pour le premier spot.
 
+### Étape 4 : la fonction de réponse
+
+Elle n'est appelée que sur une main éligible : on sait donc que la 3e action existe et que
+c'est celle de la BB.
+
+```python
 def get_bb_response_to_button_open(hand: Hand) -> str:
-    """La réponse de la BB est la 3e action du préflop."""
-    return hand.preflop_actions()[2].kind
+    """Renvoie la réponse de la BB : "CALL", "FOLD" ou "RAISE" (3e action du préflop)."""
+    third_action = hand.preflop_actions()[2]
+    return third_action.kind
+```
 
+### Étape 5 : créer le spot et l'ajouter à la liste
 
+```python
 BB_VS_BUTTON_OPEN = Spot(
-    "BB vs open BTN, SB fold (3-handed)",
-    POSITION_BIG_BLIND,
-    is_bb_vs_button_open_eligible,
+    "BB vs open BTN, SB fold (3-handed, > 15 BB)",   # nom affiché dans le menu
+    POSITION_BIG_BLIND,                              # joueur étudié : la matrice lira ses cartes
+    is_bb_vs_button_open_eligible,                   # sans parenthèses : la fonction elle-même
     get_bb_response_to_button_open,
 )
 
 ALL_SPOTS = [
     SB_VS_BUTTON_OPEN,
-    BB_VS_BUTTON_OPEN,       # <- il suffit de l'ajouter ici
+    BB_VS_BUTTON_OPEN,       # <- le nouveau spot apparaît dans le menu de l'interface
 ]
 ```
 
-(Il faudrait aussi importer `POSITION_BIG_BLIND` en haut du fichier.) Les conditions déjà écrites
-pour le premier spot (`has_exactly_three_players`, `button_opens_with_a_raise`…) se réutilisent
-telles quelles. Le parseur et `stats.py` n'ont pas à être modifiés. Penser à ajouter des tests
-dans `tests/test_spots.py`.
+### Ce qui marche alors tout seul
+
+- **L'interface** : `st.selectbox` lit `ALL_SPOTS`, le nouveau spot apparaît dans le menu
+  avec son nom (`get_spot_name`).
+- **La fréquence** : `compute_spot_stats(hands, spot)` appelle `spot.is_eligible(hand)` et
+  `spot.get_response(hand)` sans savoir de quel spot il s'agit.
+- **La matrice** : `get_shown_cards_after_call` cherche les cartes du joueur assis en
+  `spot.hero_position`, ici la BB.
+
+### Étape 6 : les tests
+
+Dans `tests/test_spots.py`, au moins un test qui accepte une main et un test par condition qui
+en exclut une. La fixture `open_btn_fold_sb.txt` (le BTN ouvre, la SB folde, la BB folde)
+est la seule des fixtures actuelles qui correspond à ce spot :
+
+```python
+def test_bb_spot_accepts_open_then_small_blind_fold():
+    hand = load_fixture_hand("open_btn_fold_sb.txt")
+    assert BB_VS_BUTTON_OPEN.is_eligible(hand)
+    assert BB_VS_BUTTON_OPEN.get_response(hand) == "FOLD"
+
+
+def test_bb_spot_excludes_small_blind_call():
+    hand = load_fixture_hand("open_btn_call_sb_showdown.txt")
+    assert not BB_VS_BUTTON_OPEN.is_eligible(hand)
+```
+
+(Penser à importer `BB_VS_BUTTON_OPEN` en haut du fichier de test.) Pour tester un CALL ou une
+RAISE de la BB, il faudra ajouter de nouvelles fixtures, en passant par `anonymize.py`
+(voir `tests/fixtures/README.md`).
 
 ## La séquence préflop
 
@@ -310,8 +444,16 @@ dans `tests/test_spots.py`.
 
 ## Comment le parseur reconnaît chaque ligne
 
-Le parseur n'utilise **aucune expression régulière** : chaque format est reconnu avec des méthodes
-de chaîne (`startswith`, `split`, `index`). Les repères utilisés sont des constantes en haut de `parser.py`.
+**Expressions régulières : il n'y en a aucune dans le projet** (ni dans `parser.py`, ni dans
+`anonymize.py`). Les lignes Winamax ont un format assez régulier pour être reconnues avec des
+méthodes de chaîne, plus faciles à lire (`startswith`, `endswith`, `split`, `index`), comme le
+demande `CLAUDE.md`. Ce tableau joue donc le rôle d'« explication des expressions régulières » :
+pour chaque information, le repère cherché et un exemple de ligne reconnue. Les repères sont
+des constantes en haut de `parser.py`.
+
+Si une expression régulière devient un jour nécessaire, elle devra avoir une constante nommée,
+un commentaire qui l'explique morceau par morceau, un exemple de ligne reconnue, et une ligne
+dans ce tableau.
 
 | Ce qu'on cherche | Comment | Exemple |
 |---|---|---|
@@ -448,29 +590,68 @@ Seat 3: Joueur3 (button) showed [Qs Th] and lost with One pair : 8
 
 ## Glossaire
 
+### Poker
+
 | Terme | Sens |
 |---|---|
-| BB, SB, BTN | Big blind, small blind, bouton (les trois positions en 3-handed). |
+| BB, SB, BTN | Big blind (grosse blinde), small blind (petite blinde), bouton : les trois positions en 3-handed. Le BTN parle en premier préflop, puis la SB, puis la BB. |
+| Blindes | Mises obligatoires payées avant la distribution par la SB et la BB. Notées `10/20` : petite blinde 10, grosse blinde 20. |
+| Tapis (stack) | Les jetons d'un joueur au début de la main (ligne `Seat`). |
 | Tapis en BB | Tapis du joueur divisé par la grosse blinde. 300 jetons à 10/20 = 15 BB. |
+| 3-handed / heads-up | Main à 3 joueurs / main à 2 joueurs. En heads-up, le bouton paye la petite blinde. |
+| Expresso | Tournoi Winamax rapide à 3 joueurs. |
+| Préflop, flop, turn, river | Les tours d'enchères : avant les cartes communes, puis après 3, 4 et 5 cartes communes (le « board »). Une « street » est un tour d'enchères. |
+| Fold / check / call / bet / raise | Se coucher / parler sans miser / payer la mise / miser le premier / relancer. |
+| All-in (tapis) | Miser tous ses jetons. Dans l'historique : `... and is all-in`. |
 | Open | Première relance d'une main, quand personne n'a encore relancé. |
 | Limp | Payer simplement la grosse blinde au lieu de relancer. |
-| 3-bet | Relance d'une relance. |
+| 3-bet | Relance d'une relance (ex. la SB relance l'open du BTN). |
 | Showdown | Fin de la main où les joueurs restants montrent leurs cartes. |
-| Fixture | Fichier de données fixe utilisé par les tests. |
-| Classe | Un « modèle » d'objet : `Player` décrit ce qu'est un joueur ; `Player("Joueur1", 1, 450)` crée un joueur précis (un objet). |
+| Muck | Jeter ses cartes sans les montrer (jamais écrit dans les historiques Expresso observés). |
+| Spot | Une situation précise d'une main de poker, ex. « la SB face à un open du bouton ». |
+| Éligible | Se dit d'une main qui correspond au spot étudié (elle entre dans le calcul de la fréquence). |
+| Fréquence de call | Nombre de CALL divisé par le nombre de mains éligibles. |
+| Suitée / offsuit | Deux cartes de la même couleur (`s`) / de couleurs différentes (`o`). |
+| Rang, couleur | Les deux caractères d'une carte : `Ah` = rang `A` (As), couleur `h` (cœur). `T` = 10 ; couleurs `s` pique, `h` cœur, `d` carreau, `c` trèfle. |
+| Matrice 13x13 | Le tableau standard des 169 mains de départ au poker (paires, suitées, offsuit). |
+
+### Python et outils
+
+| Terme | Sens |
+|---|---|
+| Module | Un fichier `.py`. `parser.py` est le module `expresso_spots.parser`. |
+| Paquet | Un dossier de modules qui contient un `__init__.py` (ici `expresso_spots/`). |
+| `import` / `from ... import ...` | Charger un module ou une partie d'un module, comme `use` / `require` en PHP. `from expresso_spots.models import Hand` rend `Hand` utilisable dans le fichier. |
+| Constante | Variable en MAJUSCULES définie en haut d'un fichier (`POSITION_BUTTON = "BTN"`). Python ne l'interdit pas, mais par convention on ne la modifie jamais. |
+| Fonction (`def`) | `def nom(paramètre):` définit une fonction ; `return` renvoie le résultat. Pas d'accolades : c'est l'**indentation** (4 espaces) qui délimite les blocs. |
+| Annotations de type | `def read_hand_id(first_line: str) -> str:` indique les types attendus. Python ne les vérifie pas : elles servent à la lecture. |
+| Docstring | Le texte entre `"""` juste sous un `def` ou une `class` : la documentation de la fonction. |
+| Classe | Un « modèle » d'objet : `Player` décrit ce qu'est un joueur ; `Player("Joueur1", 1, 450)` crée un joueur précis (un objet). Pas de `new` en Python. |
+| Attribut | Une donnée rangée dans un objet : `player.stack`. Comme une propriété PHP (`$player->stack`). |
+| Méthode | Une fonction définie dans une classe, appelée sur un objet : `hand.preflop_actions()`. |
 | `__init__` | La fonction appelée à la création d'un objet ; elle remplit ses attributs (`self.name = name`). Comme `__construct` en PHP. |
 | `self` | L'objet sur lequel on travaille, comme `$this` en PHP. |
 | `__repr__` | Le texte affiché quand on fait `print(objet)` ; utile pour déboguer. Comme `__toString` en PHP. |
-| `None` | « Pas de valeur », comme `null` en PHP. |
+| `None` | « Pas de valeur », comme `null` en PHP. On le teste avec `is None`. |
+| `True` / `False` | Les booléens, avec une majuscule. `and`, `or`, `not` remplacent `&&`, `\|\|`, `!`. |
+| Liste (`list`) | Tableau indexé, comme un `array` PHP sans clés : `["a", "b"]`. `liste[0]` est le premier élément, `liste.append(x)` ajoute à la fin, `len(liste)` donne la taille. |
+| Dictionnaire (`dict`) | Tableau associatif, comme un `array` PHP avec des clés : `{"Max": "Joueur1"}`. `dico["Max"]` lit une valeur ; `"Max" in dico` teste si la clé existe. |
+| `for x in liste:` | Parcourt une liste, comme `foreach ($liste as $x)`. |
+| `range(13)` | Les nombres de 0 à 12 : `for row in range(13):` est un `for ($row = 0; $row < 13; $row++)`. |
+| `in` / `not in` | Teste si un élément est dans une liste, ou un morceau de texte dans une chaîne : `"all-in" in line`. |
+| Découpage (`[1:]`) | `lines[1:]` : toute la liste sauf le premier élément. |
+| Méthodes de chaîne | `startswith`, `endswith` (commence / finit par), `split` (découpe, comme `explode`), `" ".join(liste)` (assemble, comme `implode`), `strip` / `rstrip` (enlève les espaces, comme `trim` / `rtrim`), `index` (position d'un morceau, comme `strpos`). |
+| `sorted(liste, key=f, reverse=True)` | Renvoie une copie triée de la liste, en comparant `f(élément)`, du plus grand au plus petit. Comme `usort` en PHP. |
 | `raise` / `try` / `except` | Lever une erreur / essayer un bloc / attraper l'erreur. Comme `throw` / `try` / `catch` en PHP. |
-| Spot | Une situation précise d'une main de poker, ex. « la SB face à un open du bouton ». |
-| Éligible | Se dit d'une main qui correspond au spot étudié (elle entre dans le calcul de la fréquence). |
-| Suitée / offsuit | Deux cartes de la même couleur (`s`) / de couleurs différentes (`o`). |
-| Matrice 13x13 | Le tableau standard des 169 mains de départ au poker (paires, suitées, offsuit). |
+| `with open(...) as f:` | Ouvre un fichier et le referme automatiquement à la fin du bloc. |
+| `if __name__ == "__main__":` | Le bloc ne s'exécute que si on lance le fichier directement (`python anonymize.py`), pas quand un autre fichier l'importe. |
 | Fonction comme valeur | Écrire le nom d'une fonction **sans** parenthèses la désigne sans l'appeler ; on peut alors la ranger dans une variable. Comme un `callable` en PHP. |
-| Dictionnaire (`dict`) | Tableau associatif, comme un `array` PHP avec des clés : `{"Max": "Joueur1"}`. |
-| Liste (`list`) | Tableau indexé, comme un `array` PHP sans clés : `["a", "b"]`. |
-| Streamlit | Bibliothèque qui transforme un script Python en page web : chaque `st.xxx(...)` ajoute un élément à la page. |
-| DataFrame | Tableau à deux dimensions de la bibliothèque pandas, avec des noms de lignes (l'« index ») et de colonnes. `table.loc["A", "K"]` lit la case de la ligne A, colonne K. |
-| Styler | Un DataFrame avec sa mise en forme (couleurs…), obtenu par `table.style`. |
 | Octets (`bytes`) | Le contenu brut d'un fichier, avant de le transformer en texte avec un encodage (`.decode("utf-8")`). |
+| Environnement virtuel | Le dossier `.venv` : une installation de Python propre au projet, avec ses bibliothèques. Un peu comme `vendor/` avec Composer. |
+| `pip` / `requirements.txt` | L'outil qui installe les bibliothèques / la liste des bibliothèques à installer. Comme `composer` / `composer.json`. |
+| pytest | L'outil de tests. Il lance toutes les fonctions `test_...` des fichiers `tests/test_*.py`. Comme PHPUnit. |
+| `assert` | Dans un test : `assert x == 3` fait échouer le test si la condition est fausse. |
+| Fixture | Fichier de données fixe utilisé par les tests (ici, une main par fichier dans `tests/fixtures/`). |
+| pandas, DataFrame | pandas est une bibliothèque de tableaux de données. Un DataFrame est un tableau à deux dimensions avec des noms de lignes (l'« index ») et de colonnes. `table.loc["A", "K"]` lit la case de la ligne A, colonne K. |
+| Styler | Un DataFrame avec sa mise en forme (couleurs…), obtenu par `table.style`. |
+| Streamlit | Bibliothèque qui transforme un script Python en page web : chaque `st.xxx(...)` ajoute un élément à la page. |
