@@ -1,0 +1,22 @@
+Winamax Poker - Tournament "Expresso" buyIn: 1.86€ + 0.14€ level: 3 - HandId: #5169769121067302913-8-1792143485 - Holdem no limit (20/40) - 2026/10/16 09:38:05 UTC
+Table: 'Expresso(1203680672)#0' 3-max (real money) Seat #3 is the button
+Seat 1: Joueur1 (662)
+Seat 2: Joueur2 (340)
+Seat 3: Joueur3 (498)
+*** ANTE/BLINDS ***
+Joueur1 posts small blind 20
+Joueur2 posts big blind 40
+Dealt to Joueur2 [9d 3s]
+*** PRE-FLOP ***
+Joueur3 raises 40 to 80
+Joueur1 calls 60
+Joueur2 folds
+*** FLOP *** [Ts 2h Th]
+Joueur1 checks
+Joueur3 bets 200
+Joueur1 folds
+Joueur3 collected 400 from pot
+*** SUMMARY ***
+Total pot 400 | No rake
+Board: [Ts 2h Th]
+Seat 3: Joueur3 (button) won 400
